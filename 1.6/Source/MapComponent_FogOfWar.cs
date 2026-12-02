@@ -51,6 +51,7 @@ namespace SurveillanceShift
         private const int SignalHornMapCooldownTicks = 2500;
         private SoftFogRenderer softFog;
         private bool lastSoftFogEnabled = SoftFogRenderer.Enabled;
+        private bool showingWholeMap;
 
         private SoftFogRenderer SoftFog => softFog ??= new SoftFogRenderer(map);
 
@@ -132,6 +133,10 @@ namespace SurveillanceShift
         {
             WalkieView.Update();
             Pawn_DrawGUIOverlay_Patch.RenderQueued();
+            if (showingWholeMap && State.IsLimitedAwareness && AnyViewers())
+            {
+                RecalculateVisibility();
+            }
             if (State.IsLimitedAwareness is false || Find.CurrentMap != map || WorldRendererUtility.WorldSelected) return;
             if (WorldComponent_GravshipController.CutsceneInProgress || WorldComponent_GravshipController.GravshipRenderInProgess) return;
 
@@ -237,6 +242,11 @@ namespace SurveillanceShift
             }
         }
 
+        private bool AnyViewers()
+        {
+            return map.mapPawns.FreeColonistsSpawned.Any() || AnyCrewedVehicle();
+        }
+
         private bool AnyCrewedVehicle()
         {
             if (ModCompatibility.VehicleFrameworkAvailable is false) return false;
@@ -256,7 +266,8 @@ namespace SurveillanceShift
                 prevCells = new bool[count];
                 firstPass = true;
             }
-            if (map.mapPawns.FreeColonistsSpawned.Any() is false && AnyCrewedVehicle() is false)
+            showingWholeMap = AnyViewers() is false;
+            if (showingWholeMap)
             {
                 (visibleCells, prevCells) = (prevCells, visibleCells);
                 for (var i = 0; i < count; i++)
@@ -412,14 +423,17 @@ namespace SurveillanceShift
             }
             if (SoftFogRenderer.Enabled)
             {
-                for (var i = 0; i < current.Length; i++)
+                if (showingWholeMap is false)
                 {
-                    if (current[i])
+                    for (var i = 0; i < current.Length; i++)
                     {
-                        discovered[i] = true;
+                        if (current[i])
+                        {
+                            discovered[i] = true;
+                        }
                     }
+                    ModCompatibility.ShareDiscoveredWithUpperLevels(map, discovered);
                 }
-                ModCompatibility.ShareDiscoveredWithUpperLevels(map, discovered);
                 SoftFog.Submit(current, discovered, merged ? visibleCells : null);
             }
             else
